@@ -1,5 +1,9 @@
 # Introduction to Typelevel
 
+TODO: Welcome Banner
+TODO: Start small and build up by composing
+TODO: Did I even talk about immutability?
+
 ## What is Typelevel?
 
 ### Community and Philosophy
@@ -216,7 +220,11 @@ We can go on to infinite `flatMap`s with one `map` at the end
 
 ##### In Channel Errors
 
-We know that there are two types or two children to an `Option`, we saw the `sealed` type earlier, `Some` and `None`. That means that `Option` has a built-in error type, `None`. Here is one of the best parts of using `flatMap`, if any of the elements in the chain is the "error" and in our case for `Option`, a `None`, then the whole thing will be a `None`. This is an "in-channel" error
+We know that there are two types or two children to an `Option`, we saw the `sealed` type earlier, `Some` and `None`. That means that `Option` has a built-in error type, `None`. Here is one of the best parts of using `flatMap`, if any of the elements in the chain is the "error" and in our case for `Option`, a `None`, then the whole thing will be a `None`. This is an "in-channel" error. 
+
+TODO: Cowboy image?
+
+Why? Well, we don't take too kindly to `try`/`catch` around these Typelevel parts. Kidding aside, we're serious. We have a wealth of types that handle errors, like `Try`, `Either` from the Scala standard library to some of our own in TypeLevel like `Validated`
 
 ```scala
 scala> val o1 = Option(3)
@@ -261,7 +269,9 @@ scala> val result = for {
 val result: Option[Int] = Some(10)
 ```
 
-What we see above are three `flatMap`s and a `map`, we just don't see it. In order for this to work, all the elements on the right `o1`, `o2`, `o3`, `o4` need to all be the same type, in our case `Option[Int]`. If you need to do some work, and you are in the middle of a for-comprehension, fear not; you can do a statement in the middle of the for-comprehension.
+What we see above are three `flatMap`s and a `map`, we just don't actually optically see it. In order for this to work, all the elements on the right `o1`, `o2`, `o3`, `o4` need to all be the same type, in our case `Option[Int]`. 
+
+If you need to do some additional work, perhaps something that doesn't involve `Option[Int]` and you are in the middle of a for-comprehension, fear not; you can do a statement in the middle of the for-comprehension like the following `if` statement.
 
 ```scala
 scala> def o1():Option[Int] = Option(3)
@@ -280,7 +290,27 @@ scala> val result = for {
 val result: Option[Int] = Some(8)
 ```
 
-In the above, we can see that we took a pit stop to make a decision based on `z` which came from `o3`. Remember when you use the arrow (`<-`) the right hand side of the arrow _must be the same exact type_ as all the other types in that same for-comprehension.
+In the above, we can see that we took a pit stop to make a decision based on `z` which came from `o3`. Remember when you use the arrow (`<-`) the right hand side of the arrow _must be the same exact type_ as all the other types in that same for-comprehension. In the sample above that would be Option for `o1`, `o2`, `o3`.
+
+##### Filtering in a for-comprehension
+
+While the above is an example of assigning a value to `v` so we can use it we can also use an `if` as `filter`. In the following example, we constrain the entire statement with the decision `if z % 2 = 0`. Since `z` will be `1` and `1` is not an even number the entire result will be `None`, the error channel.
+
+```scala
+scala> def o1(): Option[Int] = Option(3)
+
+scala> def o2(): Option[Int] = Option(2)
+
+scala> def o3(): Option[Int] = Option(1)
+
+scala> val result = for {
+     |   x <- o1()
+     |   y <- o2()
+     |   z <- o3()
+     |   if z % 2 == 0
+     | } yield x + y + z
+val result: Option[Int] = None
+```
 
 TODO: Clean up the above
 TODO: Include a filter
@@ -289,22 +319,298 @@ TODO: Run through grammarly
 
 #### Method Design
 
-TODO: Return a `Future`
+In Functional Programming we follow some crucial principles of software engineering; one is that we start with functions that have a single purpose.
+
+```scala
+case class Latitude(value:Double)
+case class Longitude(value:Double)
+case class Fahrenheit(value:Double)
+case class City(name:String, latitude: Latitude, longitude: Longitude)
+
+def findClosestCityTo(lat:Latitude, long:Longitude):Future[City]
+def getTemperature(city:City):Future[Fahrenheit]
+```
+There are many things going on in the above, one is the `case class`es. As we mentioned, we love value objects, and we like to use them to our benefit by having the compiler help us out. We have a lot of `Double` we would certainly love it we don't confuse them.
+
+Another crucial thing that we love to do is start with simple methods that return either a single value, like `String`, `Double`, `Account`, `Employee`, etc. Or we like to return some with a context, `Future[Temperature]`, `List[Employee]`, `Option[CreditReport]`. These contextual objects represent a container that contains something, like `Future`, an asychronous computation that will inevitably return a temperature for us.
+
+What's the point, though? We can then compose these simple functions do simple things into grander things through _composition_. Let's do some compositional examples.
+
+```scala
+val parseInt: String => Int =
+  s => s.toInt
+
+val isEven: Int => Boolean =
+  n => n % 2 == 0
+
+val explain: Boolean => String =
+  b => if b then "That number is even" else "That number is odd"
+
+val describeNumber: String => String =
+  parseInt.andThen(isEven).andThen(explain)
+  
+scala> describeNumber("42")
+val res0: String = That number
+```
+
+In the contrived, yet somewhat silly example, we are composing two methods to form a new one, using `andThen`. To use `andThen` the result type of one function should be parameter type of the next function.
+
+If you are new to Scala, it is worth noting that `apply` is a function that you do not have to explicitly call. It is essentially our default method. In the above, we could've called `clean("  Hello  ")` instead.
+
+There is another way to go about it and it is `compose`. `compose` uses the more mathematical route to join functions. Dust of your algebra caps and remember this function.
+
+$$f(g(x)) = y$$  
+
+$x$ would represent `"   Hello   "`, $g$ would represent `trim`, and $f$ would represent `upper` since we did `trim.andThen(upper)` in the previous example since $g$ should be applied first before $f$. So what would it look like with `compose`?
+
+
+```scala
+val trim:String => String = s => s.trim
+val upper:String => String = s => s.toUpperCase
+val clean:String => String = upper.compose(trim)
+
+scala> clean.apply("  Hello ")
+val res0: String = HELLO
+```
+
+Now, the 
+
 
 #### a real world example
 
 TODO: I really want to do `Applicative`
 
+### Side Effects
+
+A side effect is any observable interaction beyond returning a value. If a method changes the world, reads from the world, or depends on a hidden state, it is a side effect.
+
+There are many side effects that you would gain a sixth of the moment you see them. 
+
+| Side Effect         | Example                                  |
+|---------------------|------------------------------------------|
+| Console I/O         | `println(value)`                         |
+| Updating state      | `this.total += amount`                   |
+| Files and databases | `Files.write(...), repository.save(...)` |
+| Network calls       | `httpClient.send(request)`               |
+| Time                | `LocalDate.now(), Instant.now()`         |
+| Randomness          | `UUID.randomUUID(), Random.nextInt()`    |
+| Exceptions          | `throw new IllegalStateException(...)`   |
+
+For example, the following `greet` method is one that is pure.
+
 ### Referential Transparency
-    * What it means
-    * Examples of referentially transparent code
-    * Examples of code that is not referentially transparent
-    * Why referential transparency matters
-3. Side Effects
-    * What is a side effect?
-    * Why side effects are challenging
-    * Isolating effects from business logic
-4. Introducing IO
+
+Referential Transparency is a vital topic for functional programmers and Typelevel programmers alike. It is _an expression can be replaced with its evaluated value without altering the program's behavior_.  In the following example, we can replace the `addOne` calls with the value returned, and it would be the same thing without any extra behavior. In the following, the result of `addOne(41)` and the result of `addOne(42)` can be replaced by its evaluated value. Therefore, `result1` and `result2` are the same. 
+
+```scala
+def addOne(x: Int): Int = x + 1
+
+val result1 = addOne(41) + addOne(42)
+val result2 = 42 + 43
+```
+
+A term we regularly use to express this is _pure_. For an evaluation to be pure means that it:
+
+1. Evaluates to a value
+2. Does not perform side effects
+3. Does not depend on a hidden or changing state
+
+Here is some code that is **_not_** referentially transparent. This example comes from one of our favorite books, _the Red Book_, Functional Programming in Scala, Second Edition
+
+```scala
+scala> val x = new StringBuilder("Hello")
+x: java.lang.StringBuilder = Hello
+ 
+scala> val r1 = x.append(", World").toString
+r1: java.lang.String = Hello, World
+ 
+scala> val r2 = x.append(", World").toString
+r2: java.lang.String = Hello, World, World   ```
+```
+
+What is sneaky in the above example, is that the value `x` is holding onto some _mutable_ state. By definition, a mutable state is never going to be referentially transparent. Consider another example of mutable state.
+
+```scala
+class Counter {
+    var count = 0
+    def increase():Unit = count = count + 1
+    def decrease():Unit = count = count - 1
+}
+```
+
+Running the above, each increase causes a different answer, this would not be referentially transparent since the state of the object changes.
+
+```scala
+scala> val counter = Counter()
+val counter: Counter = Counter@4b61e97
+
+scala> counter.increase()
+
+scala> counter.increase()
+
+scala> counter.count
+val res0: Int = 2
+```
+
+A good question, of course, is "Why does it matter?" 
+
+One reason would definitely be _it is easier to reason about_. Cognitively I don't have to think about all the different situations where a method is going to do something that I don't expect. Let's take a notorious example in Java that even seasoned programmers will often forget.
+
+```java
+import java.util.ArrayList;
+import java.util.List;
+
+var numbers = new ArrayList<Integer>(List.of(1, 2, 3));
+numbers.addAll(List.of(4, 5));
+```
+
+There is a natural reaction to want to assign `numbers` to some value - we add numbers to an already existing list give me that list. But it doesn't work that way, `numbers` has mutated.
+
+Python has the same situation. `numbers` here has mutated and extend returns `None`
+
+```python
+numbers = [1, 2, 3]
+
+numbers.extend([4, 5])
+numbers.extend([4, 5])
+```
+
+C# also has the same situation, `numbers` here is mutable
+
+```csharp
+var numbers = new List<int> { 1, 2, 3 };
+numbers.AddRange(new[] { 4, 5 });
+```
+
+The C# Alternative would be 
+
+Even our beloved Scala has collections that do the same like `ListBuffer`. 
+```scala
+import scala.collection.mutable.ListBuffer
+
+val numbers = ListBuffer(1, 2, 3)
+
+numbers.addAll(List(4, 5))
+numbers.addAll(List(4, 5))
+```
+
+Alas, most Scala developers will steer clear of doing it like this, and instead prefer the standard way which is _referentially transparent_. Note that in the following `result1` and `result2` are the same and if we replace `numbers` with `List(1,2,3)`, we would end up with the same results.
+
+```scala
+val numbers = List(1, 2, 3)
+val result1 = numbers ++ List(4,5)
+val result2 = numbers ++ List(4,5) 
+```
+
+Referential Transparency is easier to compose. Referential Transparency is easier to reuse
+What does Referential Transparency have to do with Side Effects?
+
+
+Picking on Java out of love, again, `shuffle()` is another method in that can 
+
+There is a software principle called Liskov Substitution Principle used in Object Oriented Programming which states that objects of a superclass should be replaceable with objects of its subclasses without breaking the application. Given a parent class or `trait` like `PaymentMethod`, it's children should implement the methods out of good faith, so that it can be substituted and we should not expect any surprises. 
+
+```scala
+trait PaymentMethod {
+  def pay(amount: BigDecimal): PaymentResult
+}
+
+case class PaymentResult(successful: Boolean, message: String)
+```
+
+```scala
+class CreditCardPayment extends PaymentMethod {
+  override def pay(amount: BigDecimal): PaymentResult =
+    PaymentResult(successful = true, s"Paid $$amount by credit card")
+}
+
+class PayPalPayment extends PaymentMethod {
+  override def pay(amount: BigDecimal): PaymentResult =
+    PaymentResult(successful = true, s"Paid $$amount by PayPal")
+}
+
+class BankTransferPayment extends PaymentMethod {
+  override def pay(amount: BigDecimal): PaymentResult =
+    PaymentResult(successful = true, s"Paid $$amount by bank transfer")
+}
+```
+
+If we had the following child class `BadPayment`, this would break the intent of the parent class. But there are other violations other than throwing an exception – like creating a state change that isn't obviously clean, sending private information over a network, lying about the return type, changing or ignoring the meaning of the input, and just fundamentally getting things wrong. 
+
+```scala
+class BadPayment extends PaymentMethod {
+  override def pay(amount: BigDecimal): PaymentResult =
+    throw new UnsupportedOperationException("BadPayment cannot actually pay")
+}
+```
+
+If you look at referential transparency we are taking that idea of Liskov Substitution Principle to even a stronger conclusion. We need guarantees to more than just subclasses. Everything should be substituted out of good faith. Every function's result should be substituted with it's result and not expect surprising results. That is referential transparency.
+
+These principles also bear out another fundamental idea we have at Typelevel. Representational Types.
+
+TODO: Tie in side effects.
+
+### Representational Types
+
+Good faith in code begins with names, but it is enforced by types. When we model our domain with precise types and defend those types with invariants - rules in the constructor or static method that forbid creation, we move trust out of comments and conventions and into the compiler and runtime boundaries of our program. Let's make up a simple example, a positive integer.
+
+```scala
+final case class PositiveAmount private (value: BigDecimal)
+
+object PositiveAmount {
+  def from(value: BigDecimal): Option[PositiveAmount] =
+    if value > 0 then Some(PositiveAmount(value))
+    else None
+}
+```
+
+Our class name, is `PositiveAmount` and we mean that is you are using this type, we have a guarantee that the contents of this object are a positive amount. If something goes wrong, the compiler will let you know well in advance before running or deploying.
+
+NOTE: A class is a concrete definition that describes how to construct values and what data or behavior those values have.
+A type is a broader concept: it describes what values are allowed and what operations are valid for those values.
+
+Another example that we have in Typelevel Cats is a collection appropriately named, `NonEmptyList`, which, you guessed it. Represents a list that can never be empty.
+
+TODO: Move the Representational Types down here?
+
+## Introducing `IO`
+
+Up until now we stated we like doing things with immutability, representational types, referential transparency. One thing that sticks out is we haven't really covered how to ensure we have all that when side effects are concerned. After all, as you may have guessed, _a side effect is not referentially transparent_. If you print to the screen, that's a side effect. If it's unknown to the user that a side effect has occured we do not consider that honest.
+
+One of the ways that we can make something like printing to a screen referentially transparent, is by making it lazy using a function and declaring the result in a type. Let's do our own so we can see the path we are going. 
+
+```scala
+final case class NotYet(thunk: () => Unit) {
+  def run(): Unit =
+    thunk()
+}
+```
+
+NOTE: As a reminder, `Unit` is synonymous with `void` in other language where we express that there is no return type.
+
+When you create it, nothing runs, you have encapsulated the side effect 
+
+```scala
+val hello: NotYet =
+  NotYet(() => println("Hello"))
+```
+
+Only when you run it with `run()` the side effect gets evaluated, 
+
+```scala
+scala> hello.run()
+"Hello"
+```
+
+Would this be referentially transparent?
+
+
+
+
+We can then add some composition to our `NotYet`, 
+
+
+
     * Describing effects instead of immediately performing them
     * Separating program description from execution
 5. What Is an Effect?
@@ -318,6 +624,7 @@ TODO: I really want to do `Applicative`
    * What is an algebra?
    * What does “everything is data” mean?
    * Water pipes, Air ducts, etc.
+   * Everything is Data, if you println a program what does it look like?
 8. Interpreters and Running Programs
    * What is an interpreter?
    * What does it mean to run a program?
