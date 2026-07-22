@@ -577,7 +577,7 @@ TODO: Move the Representational Types down here?
 
 Up until now we stated we like doing things with immutability, representational types, referential transparency. One thing that sticks out is we haven't really covered how to ensure we have all that when side effects are concerned. After all, as you may have guessed, _a side effect is not referentially transparent_. If you print to the screen, that's a side effect. If it's unknown to the user that a side effect has occured we do not consider that honest.
 
-One of the ways that we can make something like printing to a screen referentially transparent, is by making it lazy using a function and declaring the result in a type. Let's do our own so we can see the path we are going. 
+One of the ways that we can make something like printing to a screen referentially transparent, is by making it lazy using a function and declaring the result in a type. Let's do our own so we can see the path we are going. In the following example, we will a _thunk_ is a function that returns an something but would never accept an argument. Rather than explicitly expect an empty parenthesis as an argument `()`, we will leave that out. This would be called a _by-name-parameter_ in Scala.
 
 ```scala
 final case class NotYet(thunk: () => Unit) {
@@ -595,21 +595,155 @@ val hello: NotYet =
   NotYet(() => println("Hello"))
 ```
 
-Only when you run it with `run()` the side effect gets evaluated, 
+Only when you run it with `run()` the side effect gets evaluated, not before. 
 
 ```scala
 scala> hello.run()
 "Hello"
 ```
 
-Would this be referentially transparent?
+Would this be referentially transparent? We can certainly exercise that idea by adding an `andThen` method on our `NotYet` and see what happens if we compose the two.
+
+```scala
+final case class NotYet(thunk: () => Unit) {
+  def run(): Unit =
+    thunk()
+  def andThen(next: NotYet): NotYet =
+    NotYet(() => {
+        this.run()
+        next.run()
+    })
+}
+```
+
+Combining two `NotYet` together we will get _just an object graph_
+
+```scala
+scala> NotYet(() => println("Hello"))
+         .andThen(NotYet(() => println("World")))
+val res5: NotYet = NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@478a9195)
+```
+
+Can we combine three? Yes
+
+```scala
+scala> NotYet(() => println("Hello"))
+         .andThen(NotYet(() => println("World")))
+         .andThen(NotYet(() => println("Let's Typelevel!")))
+val res6: NotYet = NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)
+```
+
+Let's stop here and come to an important point. All we are doing with `NotYet` is _suspending a side effect_. By putting it in suspense we can run by composing it with other function like we just did. These object graphs are an essential part of we do things at Typelevel.
+We compose data and wire them together, and then wire that with something else. 
+
+Another thing to notice is the following `NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)` when running in the Scala REPL. This represents an object graph. Everything is data. The more you do this style of programming the more common you will notice that most of what we do is build objects upon objects until it is time to run.
+
+Time to make a few adjustments, one, I am going to rename `run` to something with a bit of a warning, `runUnsafeSync`. This new terms means, I wish to `run` this object graph **but**, by doing so, we are warning our end user's that some side effects may occur. The `sync` represents that we are doing this on the same thread from where we are running.
+
+```scala
+final case class NotYet(thunk: () => Unit) {
+  def runUnsafeSync(): Unit =
+    thunk()
+  def andThen(next: NotYet): NotYet =
+    NotYet(() => {
+        this.runUnsafeSync()
+        next.runUnsafeSync()
+    })
+}
+```
+
+Running our application that we created, let's run it 
+
+```scala
+scala> NotYet(() => println("Hello"))
+          .andThen(NotYet(() => println("World")))
+          .andThen(NotYet(() => println("Let's Typelevel!")))
+val res6: NotYet = NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)
+scala> res6.runUnsafeSync()
+Hello
+World
+Let's Typelevel
+```
+
+The problem with `andThen` is that it is good when I want to throw away the first part and continue onto the second, or a third like in our `"Hello"`, `"World"`, `"Let's Typelevel"`. We did not need `Hello` to build `World`, and I didn't need `World` for `Let's Typelevel`. But what if we did. In the following example, let's throw two dice with `NotYet`.
+
+First, `NotYet` was using `Unit` which returns nothing, let's parameterize this so we can choose any type. In the following `[A]` can mean anything - an `Int`, a `String`, a custom `Account`.
+
+```scala
+final case class NotYet[A](thunk: () => A) {
+  def runUnsafeSync(): A =
+    thunk()
+  def andThen(next: NotYet[A]): NotYet[A] =
+    NotYet(() => {
+        this.runUnsafeSync()
+        next.runUnsafeSync()
+    })
+}
+```
+
+Our previous `Hello`, `World`, `Let's Typelevel!` should still work even by making this flexible:
+
+```scala
+scala> NotYet(() => println("Hello")).andThen(NotYet(() => println("World"))).andThen(NotYet(() => println("Let's Typelevel!")))
+val res8: NotYet[Unit] = NotYet(
+  rs$line$20$NotYet$$Lambda/0x000001c001723678@2c0fd54c
+)
+```
+
+But, we are moving over to dice, Dice are random or they should be, and such chaos can be put also into a function. It is a side effect.
+
+```scala
+val random = scala.util.Random
+NotYet(() => Random.nextInt())
+```
+
+The issue now though is how do I take that number, and use it in another part of a chain, and on and on and on? Remember the println were just individual calls and we threw away the result of `Hello` because it returned `Unit` and really didn't need. Now, I need that number, and `andThen` will not cut it. Take your time with it.
+
+TODO: An image of a game show or timer?
+
+The answer is `flatMap`, and `map`. Remember previously that things are just a composition of those elements. Let's add it!
+
+```scala
+final case class NotYet[A](thunk: () => A) {
+  def runUnsafeSync(): A =
+    thunk()
+  
+  def andThen(next: NotYet[A]): NotYet[A] =
+    NotYet(() => {
+        this.runUnsafeSync()
+        next.runUnsafeSync()
+    })
+  
+  def map[B](f: A => B): NotYet[B] =
+    NotYet(() => f(this.runUnsafeSync()))
+
+  def flatMap[B](f: A => NotYet[B]): NotYet[B] =
+    NotYet(() => f(this.runUnsafeSync()).runUnsafeSync()))  
+}
+```
+
+I don't know about you, but between you and me, I think we have the makings of a new Typelevel project. Take a few minutes to really let this one sink in.
+
+Let's roll the dice.
+
+```scala
+import scala.util.Random
+
+val rollDie: NotYet[Int] =
+  NotYet(() => Random.between(1, 7))
+```
+
+`rollDie` is just an object, nothing is happening we suspended the SIDE effect, we run it by calling `runUnsafeSync`
+
+TODO: I think I went too far here and didn't describe what an effect is.
+TODO: Show flatMap, map, and bring two dice together
+TODO: SHow it in a for-comprehension
+TODO: Keep rolling until we hit a `3`
+
+TODO: Why is delaying important, why do we want to do all of this?
 
 
-
-
-We can then add some composition to our `NotYet`, 
-
-
+TODO: How do we loop with IO?
 
     * Describing effects instead of immediately performing them
     * Separating program description from execution
