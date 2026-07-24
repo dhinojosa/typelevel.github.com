@@ -697,9 +697,9 @@ val random = scala.util.Random
 NotYet(() => Random.nextInt())
 ```
 
-The issue now though is how do I take that number, and use it in another part of a chain, and on and on and on? Remember the println were just individual calls and we threw away the result of `Hello` because it returned `Unit` and really didn't need. Now, I need that number, and `andThen` will not cut it. Take your time with it.
+The issue now, though, is how I take that number and use it in another part of a chain, and on and on and on? Remember the println were just individual calls, and we threw away the result of `Hello` because it returned `Unit` and really didn't need. Now, I need that number, and `andThen` will not cut it. Take your time with it.
 
-TODO: An image of a game show or timer?
+IMAGE: An image of a game show or timer?
 
 The answer is `flatMap`, and `map`. Remember previously that things are just a composition of those elements. Let's add it!
 
@@ -718,13 +718,13 @@ final case class NotYet[A](thunk: () => A) {
     NotYet(() => f(this.runUnsafeSync()))
 
   def flatMap[B](f: A => NotYet[B]): NotYet[B] =
-    NotYet(() => f(this.runUnsafeSync()).runUnsafeSync()))  
+    NotYet(() => f(this.runUnsafeSync()).runUnsafeSync()) 
 }
 ```
 
 I don't know about you, but between you and me, I think we have the makings of a new Typelevel project. Take a few minutes to really let this one sink in.
 
-Let's roll the dice.
+Let's roll a die
 
 ```scala
 import scala.util.Random
@@ -733,34 +733,452 @@ val rollDie: NotYet[Int] =
   NotYet(() => Random.between(1, 7))
 ```
 
-`rollDie` is just an object, nothing is happening we suspended the SIDE effect, we run it by calling `runUnsafeSync`
+`rollDie` is just an object, nothing is happening we suspended the *side* effect
 
-TODO: I think I went too far here and didn't describe what an effect is.
-TODO: Show flatMap, map, and bring two dice together
-TODO: SHow it in a for-comprehension
-TODO: Keep rolling until we hit a `3`
+```scala
+val rollDie: NotYet[Int] = NotYet(
+  rs$line$5$$$Lambda/0x000001fe015ed0e0@3ac3cae8
+)
+```
 
-TODO: Why is delaying important, why do we want to do all of this?
+We run it by calling `runUnsafeSync`, which you may end up with a different number since after calling `runUnsafeSync` is as the name tells us, is unsafe. 
+
+```scala
+scala> rollDie.runUnsafeSync()
+val res1: Int = 3
+```
+
+We brought `flatMap` and `map` into all this for a reason, and it was to compose. Take a value from one die roll and compose it to another die roll. This is where `flatMap` is always our tool of choice.
+
+```scala
+scala> val rollDice: NotYet[(Int, Int)] =
+          NotYet(() => Random.between(1, 7))
+            .flatMap(firstRoll => NotYet(() => Random.between(1, 7))
+            .map(secondRoll => (firstRoll, secondRoll)))
+
+val rollDice: NotYet[(Int, Int)] = NotYet(
+  rs$line$3$NotYet$$Lambda/0x000001fe01713358@4705bd7a
+)            
+```
+
+Here we see a lambda; once again, nothing is running. We are referentially transparent. When we run, then everything will execute, without safety; Each run will have a different number.
+
+```scala
+scala> rollDice.runUnsafeSync()
+val res7: (Int, Int) = (3, 6)
+```
+
+Remember that by having a flatMap, we can make it a little more elegant, by using a for-comprehension given that we are using the `flatMap+ -> map` pattern - one or more `flatMap`s followed by a `map`
+
+```scala
+scala> val rollDice: NotYet[(Int, Int)] = 
+         for {
+             firstRoll <- NotYet(() => Random.between(1,7))
+             secondRoll <- NotYet(() => Random.between(1,7))
+         } yield (firstRoll, secondRoll)
+       
+val rollDice: NotYet[(Int, Int)] = NotYet(
+  rs$line$3$NotYet$$Lambda/0x000001fe01713358@329fdc4e
+)          
+```
+
+Rolling the die should still work as before since for-comprehension is used for this purpose.
+
+```scala
+scala> rollDice.runUnsafeSync()
+val res7: (Int, Int) = (3, 6)
+```
+
+Let's do something exhilarating! Let's keep rolling a pair of dice until we get a lucky number 7, how do we make a loop for this? Let's try to create a method with recursion until we hit a base case that we desire. One of the things to keep aware of is that we are wanting to do this without running anything. We just want to set up a lambda.
+
+```scala
+def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] = {
+    if (???) {
+
+    }
+}
+```
+
+Therefore, we can't start off with an `if`, if you look at the following example, we cannot hook into any value we do need a flatMap first.
+
+```scala
+def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] = {
+    notYet.flatMap{ case (firstRoll, secondRoll) => 
+       if (firstRoll + secondRoll == 7) 
+          NotYet(() => (firstRoll, secondRoll))
+       else 
+          rollUntil(rollDice)
+    }
+}
+```
+
+Let's refactor some of this and make it look decent. One thing that we notice is `NotYet(() => (firstRoll, secondRoll))` we can create a method called `pure`, we can put that into an object. Pure is a special method that we often to mean "here is the value. No side effect or suspension required".
+
+```scala
+object NotYet {
+   def pure[A](a:A):NotYet[A] = NotYet(() => a)
+}
+```
+
+```scala
+def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] = {
+    notYet.flatMap{ case (firstRoll, secondRoll) => 
+       if (firstRoll + secondRoll == 7) 
+          NotYet.pure((firstRoll, secondRoll))
+       else 
+          rollUntil(rollDice)
+    }
+}
+```
+
+Next we can use for-comprehension and break out the first and second roll and clarify it. As a reminder, to the right of the `<-` arrow has to be the same type, in our case that is `NotYet`. But to clean things up, we can create an aside-assignment which doesn't require the `<-` but is something that we want to calculate first before continuing.  We can showcase the aside assignment in a for-comprehension and make it look cleaner
+
+```scala
+def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] =
+  for {
+    rolls @ (firstRoll, secondRoll) <- notYet
+    total = firstRoll + secondRoll
+    result <-
+      if total == 7 then
+        NotYet.pure(rolls)
+      else
+        rollUntil(rollDice)
+  } yield result
+```
+
+As a final touch, we can use an inner method to do the recursion, we can just call a single method to exactly do what we need.
 
 
-TODO: How do we loop with IO?
+```scala
+def rollUntil(target: Int): NotYet[(Int, Int)] = {
+  def loop(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] =
+    for {
+      rolls @ (firstRoll, secondRoll) <- notYet
+      total = firstRoll + secondRoll
+      result <-
+        if total == target then
+          NotYet.pure(rolls)
+        else
+          loop(rollDice)
+    } yield result
 
-    * Describing effects instead of immediately performing them
-    * Separating program description from execution
+  loop(rollDice)
+}
+```
+
+### We still don't like it. 
+
+IMAGE: An image of a ventriloquist with a tear, and it's muppet with a tear as well
+
+Booo! Booo! Shame! Shame! There is something wrong. Don't you feel it? Sure, we have laziness, but it still feels dirty. Having `runUnsafeSync` up in the data definition of `NotYet` is smelly. Can we do better? 
+
+#### `sealed` types to the rescue
+
+So far our previous answer had three distinct ideas:
+
+* `pure` which is taken a pure computation, no side effect or things we need to suspend
+* `delay` which is something we do need to delay because of perhaps a side effect, and we need to keep it from running
+* `flatMap` which we use for for-comprehensions.
+
+Let's take all three ideas and create true data, with no `runUnsafeSync` mixed into any of this.  Here we will create a `sealed` trait. What is `sealed`? `sealed` is used when you are declaring a contract like in a `trait` or an `abstract class` where children must be declared. The difference with a `sealed` is that we as the designer are already creating all the possible children, _no one else does_. In the following example, we are declaring our parent `trait` as `sealed`.
+
+```scala
+sealed trait NotYet[A]
+
+final case class Pure[A](value: A) extends NotYet[A]
+
+final case class Delay[A](thunk: () => A) extends NotYet[A]
+
+final case class FlatMap[A, B](
+    source: NotYet[A],
+    continue: A => NotYet[B]
+) extends NotYet[B]
+```
+
+Instead of using functions, we are going to use immutable classes to represent what we will want to run lazily. `Pure` type for any pure computation, `Delay` used for any side effect computation, `FlatMap`, a type to sequence on `NotYet` into the next. How does this look for our dice? Well for rolling one die, this just becomes the following.
+
+```scala
+Delay(() => Random.between(1, 7))
+```
+
+For rolling two dice, this becomes this magnificent object graph, note, once again that nothing is running.
+
+```scala
+import scala.util.Random
+
+val rollDice: NotYet[(Int, Int)] =
+  FlatMap(
+    Delay(() => Random.between(1, 7)),
+    firstRoll =>
+      FlatMap(
+        Delay(() => Random.between(1, 7)),
+        secondRoll =>
+          Pure((firstRoll, secondRoll))
+      )
+  )
+```
+
+IMAGE: We interrupt this program for a special announcement
+
+Let's stop for an important point. Many of the libraries that we have in Typelevel do exactly this. We construct object graphs, a lot of object graphs. Once constructed, we will then interpret what we do with that object graph. This is called the **_interpreter pattern_**. Everything up to this point is _data_. That's it, and once you see it, then the complexity will just fade. It is daunting at first because it looks overwhelming when you see this code, but there is nothing now that should stand in your way.
+
+An analogy that is worth throwing in here, punch cards. In the older days of computing, these were programs. Programmers had to prepare these cards to load them onto a machine – a machine to interpret what those cards wanted.  We are doing the same thing, we are describing what we want our program to do, and we will send it to be interpreted by an interpreter like `runUnsafeSync()`
+
+IMAGE: Punch Cards
+
+Our brains can appreciate the graph for viewing but not for manually typing it out, so we can use some help here, with helpers. We will throw in some methods to make life easier, and we can go back to using for comprehensions. 
+
+```scala
+sealed trait NotYet[A] {
+  def flatMap[B](f: A => NotYet[B]): NotYet[B] =
+    FlatMap(this, f)
+
+  def map[B](f: A => B): NotYet[B] =
+    FlatMap(this, a => Pure(f(a)))
+  
+
+}
+
+final case class Pure[A](value: A) extends NotYet[A]
+
+final case class Delay[A](thunk: () => A) extends NotYet[A]
+
+final case class FlatMap[A, B](
+    source: NotYet[A],
+    continue: A => NotYet[B]
+) extends NotYet[B]
+
+object NotYet {
+  def pure[A](value: A): NotYet[A] =
+    Pure(value)
+
+  def delay[A](value: => A): NotYet[A] =
+    Delay(() => value)
+    
+  def println(str: String): NotYet[Unit] = 
+    Delay(() => _root_.scala.Predef.println(str))
+}
+```
+
+Now that we have some helpers with constructors, `flatMap`, `map`, and a `println` we can simplify how we do everything. Here is `rollDice`
+
+```scala
+import scala.util.Random
+
+val rollDice: NotYet[(Int, Int)] =
+  for {
+    firstRoll <- NotYet.delay(Random.between(1, 7))
+    secondRoll <- NotYet.delay(Random.between(1, 7))
+  } yield (firstRoll, secondRoll)
+```
+
+Our `rollUntil` can stay exactly the same
+
+```scala
+def rollUntil(target: Int): NotYet[(Int, Int)] = {
+  def loop(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] =
+    for {
+      rolls @ (firstRoll, secondRoll) <- notYet
+      total = firstRoll + secondRoll
+      result <-
+        if total == target then
+          NotYet.pure(rolls)
+        else
+          loop(rollDice)
+    } yield result
+
+  loop(rollDice)
+}
+```
+
+This is exciting, now when you call `rollUntil` you get something deliciously surprising. You get an object graph. That's it! Congratulations. 
+
+```scala
+scala> rollUntil(7)
+val res1: NotYet[(Int, Int)] = FlatMap(
+  source = FlatMap(
+    source = Delay(rs$line$3$$$Lambda/0x000001fe011ad800@22a97a1e),
+    continue = rs$line$3$$$Lambda/0x000001fe017c0cf0@b8c2c34
+  ),
+  continue = rs$line$4$$$Lambda/0x000001fe0188ed60@c3a55ce
+)
+```
+
+We need to run it, or correctly say _interpret it_. Remember the stack of cards analogy? We just described what we wanted, now we interpret it.I am going to rewrite `runUnsafeSync()`, but it is not _inside_ of `NotYet`, but outside. We do not want interpretation inside data. 
+
+```scala
+object Runner {
+  def runUnsafeSync[A](notYet: NotYet[A]): A =
+    notYet match {
+      case Pure(value) =>
+        value
+
+      case Delay(thunk) =>
+        thunk()
+
+      case FlatMap(source, continue) =>
+        val value = runUnsafeSync(source)
+        runUnsafeSync(continue(value))
+    }
+}
+```
+
+Get the popcorn ready. Here we go.
+
+```scala
+scala> Runner.runUnsafeSync(rollUntil(7))
+val res2: (Int, Int) = (2, 5)
+```
+
+C'mon bring it in. We did it. *Hugs* 
+
+That looks amazing. 
+
+We have separation of data, and we have the interpretation. How about we add some `println`s and make a complete program out of it! A program, which by the way, is also, data.
+
+```scala
+val program: NotYet[(Int, Int)] =
+  for {
+    _ <- NotYet.println("About to roll some dice until I get a 7...")
+    rolls <- rollUntil(7)
+    _ <- NotYet.println(s"Got a 7 with rolls: $rolls")
+  } yield rolls
+```
+
+And, now, the ultimate refactoring. I am going to rename to `NotYet` to `IO`, and while I am at it, I am going to move the `runUnsafeSync` to `IO` and get rid of runner. I just put it on the outside for a demonstration. 
+
+```scala
+sealed trait IO[A] {
+  def flatMap[B](f: A => IO[B]): IO[B] =
+    FlatMap(this, f)
+
+  def map[B](f: A => B): IO[B] =
+    FlatMap(this, a => Pure(f(a)))
+}
+
+final case class Pure[A](value: A) extends IO[A]
+
+final case class Delay[A](thunk: () => A) extends IO[A]
+
+final case class FlatMap[A, B](
+    source: IO[A],
+    continue: A => IO[B]
+) extends IO[B]
+
+object IO {
+  def pure[A](value: A): IO[A] =
+    Pure(value)
+
+  def delay[A](value: => A): IO[A] =
+    Delay(() => value)
+
+  def println(str: String): IO[Unit] =
+    Delay(() => _root_.scala.Predef.println(str))
+
+  def runUnsafeSync[A](io: IO[A]): A =
+    io match {
+      case Pure(value) =>
+        value
+
+      case Delay(thunk) =>
+        thunk()
+
+      case FlatMap(source, continue) =>
+        val value = runUnsafeSync(source)
+        runUnsafeSync(continue(value))
+    }
+}
+```
+
+`rollDice` becomes
+
+```scala
+import scala.util.Random
+
+val rollDice: IO[(Int, Int)] =
+  for {
+    firstRoll <- IO.delay(Random.between(1, 7))
+    secondRoll <- IO.delay(Random.between(1, 7))
+  } yield (firstRoll, secondRoll)
+```
+
+`rollUntil` becomes...
+
+```scala
+def rollUntil(target: Int): IO[(Int, Int)] = {
+  def loop(io: IO[(Int, Int)]): IO[(Int, Int)] =
+    for {
+      rolls @ (firstRoll, secondRoll) <- io
+      total = firstRoll + secondRoll
+      result <-
+        if total == target then
+          IO.pure(rolls)
+        else
+          loop(rollDice)
+    } yield result
+
+  loop(rollDice)
+}
+```
+
+and our final program becomes...
+
+```scala
+val program: IO[(Int, Int)] =
+  for {
+    _ <- IO.println("About to roll some dice until I get a 7...")
+    rolls <- rollUntil(7)
+    _ <- IO.println(s"Got a 7 with rolls: $rolls")
+  } yield rolls
+```
+
+`program` is now represented as an object graph with lambdas, nothing runs at this point.
+
+```scala
+val program: IO[(Int, Int)] = FlatMap(
+  source = Delay(rs$line$14$IO$$$Lambda/0x000001fe018a4ec8@1ffd4518),
+  continue = rs$line$17$$$Lambda/0x000001fe018a51b0@bf7e3a
+)
+```
+
+Finally, we run it, nay, we _interpret it_.
+
+```scala
+val result: (Int, Int) =
+         IO.runUnsafeSync(program)
+```
+
+```text
+About to roll some dice until I get a 7...
+Got a 7 with rolls: (3,4)
+
+val result: (Int, Int) = (3, 4)
+```
+
+IMAGE: "It's alive!" Show a Frankenstein image with a head of `IO`
+
+Cheers all around! We just reinvented `IO`, a core type of Cats-Effect! `IO` represents and helps us handle items that are not referentially transparent. Cats-Effect is one of our ____better word for main____ libraries primarily based on the principle.
+
+You now know everything. Go forth, and program! But wait! A few more things.
+
 5. What Is an Effect?
     * Effects as data types that describe computations
+    * Our `NotYet` was an effect
     * IO as one example of an effect
 6. Composition
+    IMAGE: Small boxes in big boxes, in even bigger box
+    IMAGE: Big Boxes in the interpreter
     * Building larger programs from smaller ones
     * Composition with `map` and `flatMap`
 7. Programs, Algebras, and Data
    * What is a program?
    * What is an algebra?
    * What does “everything is data” mean?
-   * Water pipes, Air ducts, etc.
+   * IMAGE: Water pipes, Air ducts, etc.
    * Everything is Data, if you println a program what does it look like?
 8. Interpreters and Running Programs
    * What is an interpreter?
+   *  And, we can interpret it in different ways if we want. In many Typelevel projects sometimes you will see different interpreters doing the same thing but going a bout it a different way. HTTP4s, our
    * What does it mean to run a program?
    * Why this model leads to simpler, safer, and more testable applications
 9. The Typelevel Ecosystem
