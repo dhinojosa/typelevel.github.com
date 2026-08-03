@@ -110,8 +110,7 @@ val yodasAge: Option[HumanAge] =
 ```
 <small>Try it in <a href="https://scastie.scala-lang.org/FXe91F5RRquCVnBP444ohA"><img src="../img/media/welcome/scastie.png" alt="try it in scastie"  width="10%" height="10%" style="vertical-align: middle;"></a></small>
 
-The result is `None`, so no invalid `HumanAge` is created. Notice how `Option` records a real possibility in the return
-type: construction may succeed, or it may not. We will use that fact in the next section.
+The result is `None`, so no invalid `HumanAge` is created. Notice how `Option` records a real possibility in the return type: construction may succeed, or it may not. 
 
 ## Immutability
 
@@ -148,8 +147,8 @@ The important point is that operations on immutable values produce new values in
 Functional programming favors small functions with a single purpose. When the output type of one function matches the input type of another, we can compose them into a larger function:
 
 ```scala
-val parseInt: String => Int =
-  s => s.toInt
+val stringLength: String => Int =
+  s => s.length
 
 val isEven: Int => Boolean =
   n => n % 2 == 0
@@ -158,7 +157,7 @@ val explain: Boolean => String =
   b => if b then "That number is even" else "That number is odd"
 
 val describeNumber: String => String =
-  parseInt.andThen(isEven).andThen(explain)
+  stringLength.andThen(isEven).andThen(explain)
   
 scala> describeNumber("42")
 val res0: String = That number is even
@@ -167,13 +166,13 @@ val res0: String = That number is even
 <small>Try it in <a href="https://scastie.scala-lang.org/iLuoTDj5RKqS3a4izU0MWg"><img src="../img/media/welcome/scastie.png" alt="try it in scastie"  width="10%" height="10%" style="vertical-align: middle;"></a></small>
 
 
-`andThen` reads from left to right: parse the string, test the number, and explain the result. `compose` combines functions in the opposite direction, following the mathematical shape $f(g(x))$:
+`andThen` reads from left to right: measure the string, test the number, and explain the result. `compose` combines functions in the opposite direction, following the mathematical shape $f(g(x))$:
 
 $$f(g(x)) = y$$  
 
 ```scala
-val parseInt: String => Int =
-  s => s.toInt
+val stringLength: String => Int =
+  s => s.length
 
 val isEven: Int => Boolean =
   n => n % 2 == 0
@@ -182,7 +181,7 @@ val explain: Boolean => String =
   b => if b then "That number is even" else "That number is odd"
 
 val describeNumber: String => String =
-  explain.compose(isEven.compose(parseInt))
+  explain.compose(isEven.compose(stringLength))
   
 println(describeNumber("42"))
 ```
@@ -190,6 +189,8 @@ println(describeNumber("42"))
 <small>Try it in <a href="https://scastie.scala-lang.org/qCaMvNksSGmBl29depj1Gw"><img src="../img/media/welcome/scastie.png" alt="try it in scastie"  width="10%" height="10%" style="vertical-align: middle;"></a></small>
 
 To apply a function, we call the method `apply`. For example, in the above example, we could've called `describeNumber.apply("42")`. `apply` is a magical method, in that Scala lets us omit the word `apply`. 
+
+IMAGE: Small Functions joining into a larger function
 
 ## Transforming Data
 
@@ -219,7 +220,7 @@ case object None extends Option[Nothing] {}
 
 ### `filter`
 
-A filter can be used to “filter out values” that meet a predicate, a function that returns `true` or `false`.
+The `filter` method retains values that satisfy a predicate and removes those that do not. A predicate is a function that returns `true` or `false`.
 
 ```scala
 scala> val result = List(1,2,3,4,5).filter(x => x % 2 == 0)
@@ -244,7 +245,7 @@ val result: Option[Int] = None
 
 `flatMap` becomes an essential function in everything we do at Scala and at Typelevel. `flatMap` does many wonderful things; one of them is exploding values.
 
-In the following example, notice that for every value it creates a new collection; the signature for `flatMap` for a `List` is `flatMap(A => List[A])`, meaning that every item it may reproduce many items; after it creates multiples, it must flatten them. The following is a `map` where for every element we create multiple elements based on the incoming element.
+In the following example, notice that for every value it creates a new collection; the signature for `flatMap` for a `List` is `flatMap(A => List[B])`, meaning that every item it may reproduce many items; after it creates multiples, it must flatten them. The following is a `map` where for every element we create multiple elements based on the incoming element.
 
 ```scala
 scala> val mapped = List(1,2,3).map(x => List(-x, x, x+1))
@@ -311,7 +312,7 @@ val greeting: Option[String] =
   } yield message
 ```
 
-An `if` guard filters the value. If the predicate is false, the result is `None`:
+An `if` guard filters the current value. The type used in the for-comprehension must support `withFilter` in addition to `flatMap` and `map`. For `Option`, a `false` predicate causes the result to become `None`.
 
 ```scala
 val scalaFan: Option[User] =
@@ -322,9 +323,9 @@ val scalaFan: Option[User] =
   } yield user
 ```
 
-This pattern is applicable beyond `Option`. Any type that has a `flatMap`, `map` can compose using this for-comprehension technique.
+This pattern is applicable beyond `Option`. Types with `flatMap` and `map` can be used in basic for-comprehensions. A comprehension containing an `if` guard also requires `withFilter`.
 
-### Side Effects
+## Side Effects
 
 A side effect is any observable interaction beyond the return of a value. If a method changes the world, reads from the world, or depends on a hidden state, it is a side effect.
 
@@ -357,9 +358,9 @@ def greetWithSideEffect(name:String) = {
 
 Having a side effect is not referentially transparent, which we will see next.
 
-### Referential Transparency
+## Referential Transparency
 
-Referential transparency matters to functional and Typelevel programmers. An expression allows you to replace it with its evaluated value without changing program behavior. The next example shows how you can replace `addOne` calls with their returned values without adding extra behavior. Here, you can replace the results of `addOne(41)` and `addOne(42)` with their evaluated values, which makes `result1` and `result2` the same.
+An expression is referentially transparent if you can replace it with its evaluated value without changing program behavior. Referential transparency matters to functional and Typelevel programmers. An expression allows you to replace it with its evaluated value without changing program behavior. The next example shows how you can replace `addOne` calls with their returned values without adding extra behavior. Here, you can replace the results of `addOne(41)` and `addOne(42)` with their evaluated values, which makes `result1` and `result2` the same.
 
 ```scala
 def addOne(x: Int): Int = x + 1
@@ -388,7 +389,7 @@ scala> val r2 = x.append(", World").toString
 r2: java.lang.String = Hello, World, World
 ```
 
-What is sneaky in the above example is that the value `x` is holding onto some mutable state. By definition, mutable state is never referentially transparent. Consider another example of mutable state.
+What is sneaky in the above example is that the value `x` is holding onto some mutable state. The calls to `append` mutate state held by `x`, so evaluating the same expression repeatedly produces different observable results.
 
 ```scala
 class Counter {
@@ -413,7 +414,7 @@ val res0: Int = 2
 ```
 
 > [!WARNING]
-> Having a `var` is always a sign that something is not referentially transparent
+> Seeing a `var` can be a sign that something is not referentially transparent, but it is not proof by itself. Mutation can remain safely hidden inside a function. The real concern begins when a mutable state is shared or becomes visible to callers.
 
 A good question, of course, is "Why does it matter?" 
 
@@ -468,53 +469,13 @@ val result2 = numbers ++ List(4,5)
 
 Because neither expression mutates `numbers`, each can be understood independently. This makes pure code easier to compose and reuse: callers do not need to inspect hidden state or wonder whether an operation quietly changed its input.
 
-There is a software principle called the Liskov Substitution Principle in Object-Oriented Programming, which states that objects of a superclass should be replaceable with objects of its subclasses without breaking the application. 
-
-In the following, given a parent class or trait like `PaymentMethod`, its children should implement the methods in good faith, and we should not expect any surprises.
-
-```scala
-trait PaymentMethod {
-  def pay(amount: BigDecimal): PaymentResult
-}
-
-case class PaymentResult(successful: Boolean, message: String)
-```
-
-```scala
-class CreditCardPayment extends PaymentMethod {
-  override def pay(amount: BigDecimal): PaymentResult =
-    PaymentResult(successful = true, s"Paid $$amount by credit card")
-}
-
-class PayPalPayment extends PaymentMethod {
-  override def pay(amount: BigDecimal): PaymentResult =
-    PaymentResult(successful = true, s"Paid $$amount by PayPal")
-}
-
-class BankTransferPayment extends PaymentMethod {
-  override def pay(amount: BigDecimal): PaymentResult =
-    PaymentResult(successful = true, s"Paid $$amount by bank transfer")
-}
-```
-
-If we had the following child class, `BadPayment`, it would violate the intent of the parent class. But there are other violations other than throwing an exception – like creating a state change that isn’t obviously clean, sending private information over a network, lying about the return type, changing or ignoring the meaning of the input, and just fundamentally getting things wrong.
-
-```scala
-class BadPayment extends PaymentMethod {
-  override def pay(amount: BigDecimal): PaymentResult =
-    throw new UnsupportedOperationException("BadPayment cannot actually pay")
-}
-```
-
-Referential transparency carries the spirit of the Liskov Substitution Principle beyond subclasses. Liskov asks implementations to honor their contracts; referential transparency asks expressions to honor their values. You can replace a function call with its result without changing the program’s behavior. That guarantee is referential transparency.
-
 Referential transparency lets us trust an expression similarly: its value tells the whole story. But real programs must still read files, call services, generate random numbers, and print to the screen. The next section shows how a type can represent those actions without performing them immediately.
 
 ## Introducing `IO`
 
 Up until now, we've stated that we like doing things with immutability, representational types, and referential transparency. One thing that sticks out is that we haven’t really covered how to ensure we have all that when it comes to side effects. After all, as you may have guessed, _a side effect is not referentially transparent_. If you print to the screen, that’s a side effect. If the user is unaware that a side effect has occurred, we do not consider it honest.
 
-One way we can make something like printing to a screen referentially transparent is by making it lazy using a function and declaring the result as a type. Let’s do our own so we can see the path we are going. In the following example, we will see that a thunk is a function that returns a value but never accepts an argument. Rather than explicitly expect an empty parenthesis as an argument `()`, we will leave that out. This would be called a _by-name-parameter_ in Scala.
+How do we keep `println` from running before we are ready? We put it in suspense. Instead of printing immediately, we wrap the action in a function and give that function a home inside a type. This little function, which takes no arguments and produces a value, is called a _thunk_. It patiently waits for us to run it.
 
 ```scala
 final case class NotYet(thunk: () => Unit) {
@@ -524,7 +485,7 @@ final case class NotYet(thunk: () => Unit) {
 ```
 
 > [!NOTE]
-> As a note, `Unit` is synonymous with `void` in other languages where we express that there is no return type.
+> If you are familiar with void in other languages, Scala’s `Unit` serves a similar purpose: it indicates that a computation does not produce a meaningful result. Unlike `void`, `Unit` is a real type with exactly one value, `()`.
 
 When you create it, nothing runs; you have contained the side effect. 
 
@@ -571,22 +532,26 @@ scala> NotYet(() => println("Hello"))
 val res6: NotYet = NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)
 ```
 
-Let’s stop here and come to an important point. All we are doing with NotYet is suspending a side effect. By putting it in suspense, we can run it by composing it with another function, as we just did. These object graphs are an essential part of how we do things at Typelevel.
+IMAGE: small `NotYet` values joining into a larger `NotYet`.
 
-We compose data, wire them together, and then wire that to something else.
+Let’s stop here because this is important. Each `NotYet` holds some printing for later. Calling `andThen` joins one `NotYet` to another, but it still does not print anything. The result is another `NotYet`, a larger object built from smaller ones. Only `run()` makes it print.
+
+So yes, building and joining these NotYet values is referentially transparent. Running the result still prints.
+
+We compose data, wire it together, and then wire that to something else. This is a pattern that we will see again and again: build small pieces, join them into something larger, and run the whole thing when we are ready.
 
 Another thing to notice is the following `NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)` when running in the Scala REPL. This represents an object graph. Everything is data. The more you do this style of programming, the more common you will notice that most of what we do is build objects upon objects until it is time to run.
 
-Time to make a few adjustments; first, I am going to rename `run` to something with a touch of a warning, `runUnsafeSync`. This new term means I wish to run this object graph, **but**, by doing so, we are warning our end user that some side effects may occur. The `sync` indicates that we are doing this on the same thread we are running on.
+Time to make a few adjustments; first, I am going to rename `run` to something with a touch of a warning, `unsafeRunSync`. This new term means I wish to run this object graph, **but**, by doing so, we are warning our end user that some side effects may occur. The `sync` indicates that the call waits for the result before returning.
 
 ```scala
 final case class NotYet(thunk: () => Unit) {
-  def runUnsafeSync(): Unit =
+  def unsafeRunSync(): Unit =
     thunk()
   def andThen(next: NotYet): NotYet =
     NotYet(() => {
-        this.runUnsafeSync()
-        next.runUnsafeSync()
+        this.unsafeRunSync()
+        next.unsafeRunSync()
     })
 }
 ```
@@ -598,7 +563,7 @@ scala> NotYet(() => println("Hello"))
           .andThen(NotYet(() => println("World")))
           .andThen(NotYet(() => println("Let's Typelevel!")))
 val res6: NotYet = NotYet(rs$line$15$NotYet$$Lambda/0x000001c0016fe690@4e9492b6)
-scala> res6.runUnsafeSync()
+scala> res6.unsafeRunSync()
 Hello
 World
 Let's Typelevel
@@ -606,16 +571,16 @@ Let's Typelevel
 
 The problem with `andThen` is that it is good when I want to discard the first part and continue to the second, or a third, like in our `"Hello"`, `"World"`, `"Let's Typelevel"`. We did not need `Hello` to build `World`, and I didn’t need `World` for Let's `Typelevel`. But what if we did? In the following example, let’s throw two dice with `NotYet`.
 
-First, `NotYet` used `Unit`, which returns nothing; let’s parameterize this so we can choose any type. In the following, `[A]` can mean anything - an `Int`, a `String`, a custom `Account`.
+Our first `NotYet` could produce only `Unit`. Let’s parameterize it so that it can produce any type: an `Int`, a `String`, or a custom `Account`.
 
 ```scala
 final case class NotYet[A](thunk: () => A) {
-  def runUnsafeSync(): A =
+  def unsafeRunSync(): A =
     thunk()
   def andThen(next: NotYet[A]): NotYet[A] =
     NotYet(() => {
-        this.runUnsafeSync()
-        next.runUnsafeSync()
+        this.unsafeRunSync()
+        next.unsafeRunSync()
     })
 }
 ```
@@ -633,7 +598,7 @@ But we are moving over to dice. Dice are random, or they should be, and chaos ne
 
 ```scala
 val random = scala.util.Random
-NotYet(() => Random.nextInt())
+NotYet(() => random.nextInt())
 ```
 
 The issue now, though, is how I take that number and use it in another part of a chain, and on and on and on? Remember, the `println` were just individual calls, and we threw away the result of `Hello` because it returned Unit and really didn’t need to. Now, I need that number, and `andThen` will not cut it. Take your time with it.
@@ -642,20 +607,20 @@ The answer is `flatMap` and `map`. Remember previously that things are just a co
 
 ```scala
 final case class NotYet[A](thunk: () => A) {
-  def runUnsafeSync(): A =
+  def unsafeRunSync(): A =
     thunk()
   
   def andThen(next: NotYet[A]): NotYet[A] =
     NotYet(() => {
-        this.runUnsafeSync()
-        next.runUnsafeSync()
+        this.unsafeRunSync()
+        next.unsafeRunSync()
     })
   
   def map[B](f: A => B): NotYet[B] =
-    NotYet(() => f(this.runUnsafeSync()))
+    NotYet(() => f(this.unsafeRunSync()))
 
   def flatMap[B](f: A => NotYet[B]): NotYet[B] =
-    NotYet(() => f(this.runUnsafeSync()).runUnsafeSync()) 
+    NotYet(() => f(this.unsafeRunSync()).unsafeRunSync()) 
 }
 ```
 
@@ -678,10 +643,10 @@ val rollDie: NotYet[Int] = NotYet(
 )
 ```
 
-We run it by calling `runUnsafeSync`, which means you may end up with a different number, since `runUnsafeSync` is, as the name suggests, unsafe.
+We run it by calling `unsafeRunSync()`. Up to this point, `rollDie` was just a value and no die had been rolled. Calling `unsafeRunSync()` crosses that line and performs the suspended random action. Calling it again may produce a different number, so the call is not referentially transparent. Hence, _unsafe_.
 
 ```scala
-scala> rollDie.runUnsafeSync()
+scala> rollDie.unsafeRunSync()
 val res1: Int = 3
 ```
 
@@ -698,10 +663,10 @@ val rollDice: NotYet[(Int, Int)] = NotYet(
 )            
 ```
 
-Here we see a lambda; once again, nothing is running. We are referentially transparent. When we run, everything will execute without safety; each run will have a different number.
+Here we see a lambda; once again, no dice have been rolled. We have only built `rollDice`. Calling `unsafeRunSync()` rolls the dice, so each run may produce different numbers.
 
 ```scala
-scala> rollDice.runUnsafeSync()
+scala> rollDice.unsafeRunSync()
 val res7: (Int, Int) = (3, 6)
 ```
 
@@ -722,7 +687,7 @@ val rollDice: NotYet[(Int, Int)] = NotYet(
 Rolling the die should still work as before since for-comprehension is used for this purpose.
 
 ```scala
-scala> rollDice.runUnsafeSync()
+scala> rollDice.unsafeRunSync()
 val res7: (Int, Int) = (3, 6)
 ```
 
@@ -768,7 +733,9 @@ def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] = {
 }
 ```
 
-Next, we can use for-comprehension to break out the first and second rolls and clarify them. As a note, the type to the right of the `<-` arrow has to be the same; in our case, that is NotYet. To clean things up, we can create an aside assignment that doesn’t require the `<-` but is something we want to calculate first before continuing.  We can showcase the aside assignment in a for-comprehension and make it look cleaner.
+Next, we can use a for-comprehension to break out the first and second rolls and clarify them. Each expression to the right of `<-` must produce a `NotYet`, although the value inside the `NotYet` may have a different type.
+
+We can also make an aside assignment inside the for-comprehension without using `<-`. This is useful for a small calculation along the way. In our case, we calculate `total` before deciding whether to roll again.
 
 ```scala
 def rollUntil(notYet: NotYet[(Int, Int)]): NotYet[(Int, Int)] =
@@ -805,7 +772,7 @@ def rollUntil(target: Int): NotYet[(Int, Int)] = {
 
 ### We still don't like it. 
 
-There is something wrong. Don’t you feel it? Sure, we have laziness, but it still feels dirty. Having `runUnsafeSync` up in the data definition of `NotYet` is smelly. Can we do better?
+There is something wrong. Don’t you feel it? Sure, we have laziness, but it still feels dirty. Having `unsafeRunSync` up in the data definition of `NotYet` is smelly. Can we do better?
 
 #### `sealed` types to the rescue
 
@@ -815,7 +782,7 @@ So far our previous answer had three distinct ideas:
 * `delay`, which is something we do need to delay because of perhaps a side effect, and we have to keep it from running
 * `flatMap`, which we use for for-comprehensions
 
-Let’s take all three ideas and create true data, with no `runUnsafeSync` mixed into any of this.  Here we will create a `sealed trait`. What is `sealed`? `sealed` is used when you are declaring a contract, such as in a trait` or an `abstract class`, where children must be declared. The difference with sealed is that we, as the designers, are already creating all the possible children; _no one else does_. In the following example, we declare our parent `trait` `sealed`.
+Let’s take all three ideas and create true data, with no `unsafeRunSync` mixed into any of this.  Here we will create a `sealed trait`. What is `sealed`? `sealed` is used when you are declaring a contract, such as in a `trait` or an `abstract class`, where children must be declared. The difference with sealed is that we, as the designers, are already creating all the possible children; _no one else does_. In the following example, we declare our parent `trait` `sealed`.
 
 ```scala
 sealed trait NotYet[A]
@@ -830,7 +797,9 @@ final case class FlatMap[A, B](
 ) extends NotYet[B]
 ```
 
-Instead of using functions, we will use immutable classes to represent what we want to run lazily. `Pure` type for any pure computation, `Delay` used for any side effect computation, `FlatMap`, a type to sequence on `NotYet` into the next. How does this look for our dice? Well, for rolling one die, this becomes the following.
+Instead of hiding the entire program inside one function, we will use immutable classes to show its different pieces. `Pure` holds a value, `Delay` holds work for later, and `FlatMap` joins one `NotYet` to the next.
+
+How does this look for our dice? Well, for rolling one die, this becomes the following.
 
 ```scala
 Delay(() => Random.between(1, 7))
@@ -855,7 +824,7 @@ val rollDice: NotYet[(Int, Int)] =
 
 Let’s stop for an important point. Many of the libraries that we have in Typelevel do exactly this. We construct object graphs, a lot of object graphs. Once constructed, we will then interpret what we do with that object graph. This is called the **__interpreter pattern__**. Everything up to this point is data. That’s it, and once you see it, then the complexity will fade. It is intimidating at first because the code can look overwhelming, but there is nothing now that should stand in your way.
 
-An analogy that is worth throwing in here is punch cards. In the older days of computing, these were programs. Programmers had to prepare these cards to load them onto a machine – a machine to interpret what those cards wanted.  We are doing the same thing: we are describing what we want our program to do, and we will send it to be interpreted by an interpreter like `runUnsafeSync()`
+An analogy that is worth throwing in here is punch cards. In the older days of computing, these were programs. Programmers had to prepare these cards to load them onto a machine – a machine to interpret what those cards wanted.  We are doing the same thing: we are describing what we want our program to do, and we will send it to be interpreted by an interpreter like `unsafeRunSync()`
 
 
 <div style="text-align: center;">
@@ -899,6 +868,9 @@ object NotYet {
     Delay(() => _root_.scala.Predef.println(str))
 }
 ```
+
+> [!NOTE]
+> The `=>` marks value as a by-name parameter. It lets us give delay some code to run later without wrapping that code in `() =>`. The `delay` method takes care of wrapping it in a `thunk` for us.
 
 Now that we have some helpers with constructors, `flatMap`, `map`, and a `println`, we can simplify how we do everything. Here is `rollDice`
 
@@ -944,11 +916,11 @@ val res1: NotYet[(Int, Int)] = FlatMap(
 )
 ```
 
-We need to run it, or correctly say _interpret it_. Remember the stack of cards analogy? We just described what we wanted; now we interpret it. I am going to rewrite `runUnsafeSync()`, but it is not inside `NotYet`; it is outside. We do not want interpretation inside data.
+We need to run it, or correctly say _interpret it_. Remember the punch-card analogy? We just described what we wanted; now we interpret it. I am going to rewrite `unsafeRunSync()`, but it is not inside `NotYet`; it is outside. We do not want interpretation inside data.
 
 ```scala
 object Runner {
-  def runUnsafeSync[A](notYet: NotYet[A]): A =
+  def unsafeRunSync[A](notYet: NotYet[A]): A =
     notYet match {
       case Pure(value) =>
         value
@@ -957,8 +929,8 @@ object Runner {
         thunk()
 
       case FlatMap(source, continue) =>
-        val value = runUnsafeSync(source)
-        runUnsafeSync(continue(value))
+        val value = unsafeRunSync(source)
+        unsafeRunSync(continue(value))
     }
 }
 ```
@@ -966,7 +938,7 @@ object Runner {
 Get the popcorn ready. Here we go.
 
 ```scala
-scala> Runner.runUnsafeSync(rollUntil(7))
+scala> Runner.unsafeRunSync(rollUntil(7))
 val res2: (Int, Int) = (2, 5)
 ```
 
@@ -985,7 +957,7 @@ val program: NotYet[(Int, Int)] =
   } yield rolls
 ```
 
-And, now, the ultimate refactoring. I am going to rename `NotYet` to `IO`, and while I am at it, I am going to move the `runUnsafeSync` to `IO` and get rid of runner. I just put it on the outside, previously, for demonstration.
+And, now, the ultimate refactoring. I am going to rename `NotYet` to `IO`, and while I am at it, I am going to move the `unsafeRunSync` to `IO` and get rid of runner. I just put it on the outside, previously, for demonstration.
 
 ```scala
 sealed trait IO[A] {
@@ -1015,7 +987,7 @@ object IO {
   def println(str: String): IO[Unit] =
     Delay(() => _root_.scala.Predef.println(str))
 
-  def runUnsafeSync[A](io: IO[A]): A =
+  def unsafeRunSync[A](io: IO[A]): A =
     io match {
       case Pure(value) =>
         value
@@ -1024,8 +996,8 @@ object IO {
         thunk()
 
       case FlatMap(source, continue) =>
-        val value = runUnsafeSync(source)
-        runUnsafeSync(continue(value))
+        val value = unsafeRunSync(source)
+        unsafeRunSync(continue(value))
     }
 }
 ```
@@ -1085,7 +1057,7 @@ Finally, we run it, nay, we _interpret it_.
 
 ```scala
 val result: (Int, Int) =
-         IO.runUnsafeSync(program)
+         IO.unsafeRunSync(program)
 ```
 
 ```text
@@ -1095,10 +1067,10 @@ Got a 7 with rolls: (3,4)
 val result: (Int, Int) = (3, 4)
 ```
 
-IMAGE: "It's alive!" Show a Frankenstein image with a head of `IO`
+Cheers all around! We just loosely reinvented the basic shape of `IO`, a foundational type from Cats Effect. `IO` lets us build and combine work such as printing and generating random numbers without doing that work immediately. *We decide* when the complete program is finally run.
 
-Cheers all around! We just reinvented `IO`, a foundational type of Cats-Effect! `IO` represents and helps us handle
-items that are not referentially transparent. Cats-Effect is one of our primary libraries built on this principle.
+> [!NOTE]
+> This `IO` is a teaching model. Cats Effect’s `IO` provides stack-safe composition, cancellation, concurrency, resource-safety tools, and many other capabilities. Our version is intended only to demonstrate how effectful programs can be represented as data and interpreted later.
 
 You now know everything. Go forth, and program! But wait! A few more things.
 
@@ -1155,7 +1127,9 @@ trait Todos {
 
 #### Interpreters
 
-An interpreter is how we take all the data and interpret it and run it for a purpose. Consider if we created a `sealed` type language in Scala for SQL. 
+An interpreter takes the data we assembled and runs it for a purpose, much like the punch-card machine we saw earlier. _We assembled our program as data, and now the interpreter turns it on._
+
+Suppose we created a sealed type language in Scala for SQL. 
 
 ```scala
 sealed trait SQL
@@ -1226,7 +1200,8 @@ val findIncompleteTodos: SQL =
     where = Some(
       Condition(
         column = "completed",
-        value = Bool(false)
+        operator = Operator.Equal,
+        value = SQLValue.Bool(false)
       )
     )
   )
@@ -1238,29 +1213,34 @@ How do we interpret the SQL? We can interpret to only show the results in a pret
 scala> def interpretPrettyPrint(sql: SQL): String = ???
 def interpretPrettyPrint(sql: SQL): String
 
-scala> interpretPostgres(findIncompleteTodos)
-res22: SELECT id, description, completed
+scala> interpretPrettyPrint(findIncompleteTodos)
+val res22: String = SELECT id, description, completed
 FROM todos
 WHERE completed = false
 ```
 
-Or we can actually run it against a Database with our frameworks Doobie or Skunk.
+Or we can actually run it against a database with our frameworks Doobie or Skunk.
 
 ```scala
 scala> def interpretPostgres(
      |   sql: SQL
      | ): IO[List[(Long, String, Boolean)]] = ???
-res24: def interpretPostgres(sql: SQL): IO[List[(Long, String, Boolean)]]
+def interpretPostgres(sql: SQL): IO[List[(Long, String, Boolean)]]
 
-scala> interpretPostgres(findIncompleteTodos)
-res25: List(
+scala> val query =
+     |   interpretPostgres(findIncompleteTodos)
+val query: IO[List[(Long, String, Boolean)]] = ...
+
+scala> IO.unsafeRunSync(query)
+val res25: List[(Long, String, Boolean)] = List(
   (1L, "Learn Cats Effect", false),
   (2L, "Write the introduction", false)
 )
 ```
+IMAGE: The complete object graph handed to an interpreter outside it.
 
-You can create a whole host of languages that do things and then let the interpreter decide how to run them! Think databases, web frameworks, business processes, testing frameworks, and a whole lot more!
 
+You can create a whole host of languages that do things and then let the interpreter decide how to run them! Think databases, web frameworks, business processes, testing frameworks, and a lot more!
 
 ### The Typelevel Ecosystem
 
